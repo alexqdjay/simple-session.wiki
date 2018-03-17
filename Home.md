@@ -1,9 +1,9 @@
-#Simple Session
+# Simple Session
 **Simple Session** 是`Spring Session`的简单实现版，目的是学习`Spring Session`源码的同时，创建一个更容易使用和理解的框架，功能设计上达到**够用就好**，简单实现也是为了能根据自己的业务需求方便进行定制。
 
 本文介绍`Spring Session`的源代码实现细节，以及介绍`Simple Session`的区别。
 
-##1. 替代Session的秘密
+## 1. 替代Session的秘密
 
 几乎所有的方案都类似，使用`Filter`把请求拦截掉然后包装`Request`和`Response`使得`Request.getSession`返回的`Session`也是包装过的，改变了原有`Session`的行为，譬如存储属性值是把属性值存储在 **Redis** 中，这样就实现了`分布式Session`了。
 
