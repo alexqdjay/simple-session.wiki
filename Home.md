@@ -171,25 +171,25 @@ session在存储时分为:
 2. 专门负责用于过期的key存储  
 3. 以时间为key存储在该时间点需要过期的sessionId列表  
 
-###2.1 为什么需要三个存储结构?  
+### 2.1 为什么需要三个存储结构?  
 先说明第二存储是用来干嘛的，第二存储一般设置成session的过期时间如30分钟或者15分钟，同时session的客户端会注册一个redis的key过期事件的监听，一旦有key过期客户端有会事件响应和处理。
   
 在处理事件时可能会需要该session的信息，这时候第一个存储就有用了，因此第一个存储的过期时间会比第二存储过期时间多1-3min，这就是为什么需要把属性存储和过期分开的原因。    
 
 那第三个session的用处呢？对`Redis`比较熟悉的同学一定会知道其中的奥秘，因为`Redis`的key过期方式是定期随机测试是否过期和获取时测试是否过期（也称懒删除），由于定期随机测试Task的优先级是比较低的，所以即便这个key已经过期但是没有测试到所以不会触发key过期的事件。所以，第三个存储的意义在于，存储了什么时间点会过期的session，这样可以去主动请求来触发懒删除，以此触发过期事件。
 
-###2.2 Redis 三个key和存储结构
+### 2.2 Redis 三个key和存储结构
 1. Session主内容存储，key:`spring:session:sessions:{SID}`，内容：**`Map`**，`key : value`
 2. 过期存储，key:`spring:session:sessions:expires:{UUID}`，内容为空
 3. 过期sessionId列表存储，key:`spring:session:expirations:{ExpiryTime}`，内容**`Set`**
 
-###2.3 运行方式
+### 2.3 运行方式
 
 因为第二种`key`的存在，所以会自动失效并且发出事件，但是有延迟，所以有个定时任务在不停地扫描当前分钟过期的`key`，即扫描第三种`key`，一旦扫描到就进行删除。
 
 相应事件的程序会把第一种`key`删除。
 
-###2.4 代码细节
+### 2.4 代码细节
 
 #### 2.4.1 更新失效时间  
 
@@ -245,7 +245,7 @@ public void onExpirationUpdated(Long originalExpirationTimeInMilli, Session sess
 }
 ```
 
-####2.4.2 Redis事件监听
+#### 2.4.2 Redis事件监听
 
 当 Redis key 过期会往两个频道发布事件，一个是`expired`频道的key事件，一个是key频道的`expired`事件。（不过需要开启这个功能）
 
@@ -319,22 +319,22 @@ public void onMessage(Message message, byte[] pattern) {
 其中，`handleCreate`、`handleDeleted`及`handleExpired`都是用于发布`Spring Context`的本地事件的。
 
 
-##3 Simple Session 简化和优化
+## 3 Simple Session 简化和优化
 
-###3.1 Session存储使用`Map`
+### 3.1 Session存储使用`Map`
 Session主要内容在Redis中存储采用**`Map`**结构可以优化读写性能，因为绝大多数属性属于写少读多，如果采用整体做序列化的方式，每次都是整存整取，对于session多个属性操作性能会略快，如果操作属性比较少（如一个）那么性能上会略慢，但整体上讲不会对应用构成瓶颈。
 
-###3.2 修改更新
+### 3.2 修改更新
 `Spring Session` 将对session的修改，如创建、销毁以及put属性都做成了在请求最后（`Response Commit`）再一起保存到 Redis，期间随便操作多少次都不会更新到 Redis 中，这样确实减少了对 Redis 的操作，只要是多于一次的都是优化。*(也可以设置成每次操作都进行更新)*
 
 但是有个问题，如果 response 已经`commit`了，这时候再修改session，值将不会更新到Redis，这个也算不足。
 
 `Simple Session` 对值的修改也采取懒更新或者立即更新，可以通过配置进行切换。懒更新则使用比 Spring 更简单的方式进行，当`SimpleSessionFilter`执行完毕以后进行提交，所以如果顺序排在前面的`Filter`（执行`after`应该在`SimpleSessionFilter`后面）在`chain.doFilter`之后就不能再进行`session`的操作。
 
-###3.3 简化存储结构
+### 3.3 简化存储结构
 3 key 式的存储确实是设计巧妙，但是由于`Simple Session`没有去实现`Session`变更(create, delete & expired)事件，所以也就没必要去使用 3 key 存储。因此，使用了最简洁的设计:`SessionId -> map(key:value)`，存储`Session`相关属性及`attributes`。 
 
-###3.4 功能删减
+### 3.4 功能删减
 `Spime Session`实现了主要功能，包括只实现了`Redis`存储方案，至于其他方案如:db，使用者根据需要自己按接口实现。至于如：`Spring Security`的支持，`socket`场景的支持，都没有纳入主要功能去实现。
 
 
